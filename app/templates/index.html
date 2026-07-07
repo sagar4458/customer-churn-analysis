@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ChurnIQ — Customer Churn Intelligence</title>
+<meta name="description" content="Predict and explain customer churn risk using XGBoost and SHAP feature attribution." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700;800&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+
+<!-- ── Sidebar ── -->
+<nav class="sidebar" id="sidebar">
+  <div class="sidebar-brand">
+    <div class="brand-icon">
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+        <circle cx="9" cy="9" r="8" stroke="currentColor" stroke-width="1.5"/>
+        <path d="M5 11 Q9 4 13 11" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+        <circle cx="9" cy="9" r="2" fill="currentColor"/>
+      </svg>
+    </div>
+    <span>ChurnIQ</span>
+  </div>
+
+  <div class="nav-section-label">Analysis</div>
+  <ul class="nav-links">
+    <li class="active" data-view="predict" id="nav-predict">
+      <svg class="nav-icon" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="6" r="3" stroke="currentColor" stroke-width="1.4"/><path d="M2 14c0-3.3 2.7-6 6-6s6 2.7 6 6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      Single Customer
+    </li>
+    <li data-view="batch" id="nav-batch">
+      <svg class="nav-icon" viewBox="0 0 16 16" fill="none"><rect x="2" y="3" width="12" height="2.5" rx="1" stroke="currentColor" stroke-width="1.4"/><rect x="2" y="7.5" width="12" height="2.5" rx="1" stroke="currentColor" stroke-width="1.4"/><rect x="2" y="12" width="7" height="2" rx="1" stroke="currentColor" stroke-width="1.4"/></svg>
+      Batch CSV
+    </li>
+    <li data-view="insights" id="nav-insights">
+      <svg class="nav-icon" viewBox="0 0 16 16" fill="none"><path d="M2 13 L5 8 L8 10 L11 5 L14 7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="14" cy="7" r="1.5" fill="currentColor"/></svg>
+      Model Insights
+    </li>
+  </ul>
+
+  <div class="sidebar-footer">
+    <div class="model-tag">
+      <svg width="10" height="10" viewBox="0 0 10 10" fill="none"><circle cx="5" cy="5" r="4" stroke="currentColor" stroke-width="1.2"/><circle cx="5" cy="5" r="1.5" fill="currentColor"/></svg>
+      XGBoost · SHAP
+    </div>
+    <div class="meta-pills" id="meta-pills">
+      <span class="meta-pill" id="meta-auc">AUC —</span>
+      <span class="meta-pill" id="meta-cv">CV —</span>
+    </div>
+  </div>
+</nav>
+
+<!-- ── Main ── -->
+<main class="main">
+
+  <!-- Topbar -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <h1 id="view-title">Customer Risk Predictor</h1>
+      <p id="view-sub">Enter customer details to receive a churn probability score with factor attribution</p>
+    </div>
+    <div class="topbar-actions">
+      <button class="demo-btn" id="demo-btn" onclick="loadDemo()" title="Load a high-risk demo customer">
+        <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M6.5 1v11M1 6.5h11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        Demo
+      </button>
+    </div>
+  </header>
+
+  <!-- Toast container -->
+  <div id="toast-container" aria-live="polite"></div>
+
+  <!-- ── VIEW: Single Predict ── -->
+  <section id="view-predict" class="view active">
+    <div class="two-col">
+
+      <!-- Form card -->
+      <div class="card form-card">
+
+        <!-- Section: Account -->
+        <div class="form-section">
+          <div class="section-header" onclick="toggleSection(this)">
+            <div class="section-title">
+              <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><circle cx="6.5" cy="4.5" r="2.5" stroke="currentColor" stroke-width="1.3"/><path d="M1 12c0-3 2.5-5 5.5-5s5.5 2 5.5 5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+              Account Info
+            </div>
+            <svg class="chevron" width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M3 5l3 3 3-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          </div>
+          <div class="section-body">
+            <div class="form-grid">
+
+              <div class="form-group span-2">
+                <label for="tenure_months">Tenure <span class="label-hint">months with the company</span></label>
+                <div class="slider-group">
+                  <input type="range" id="tenure_months" min="1" max="72" value="12" oninput="updateSlider(this)" />
+                  <div class="slider-val-wrap">
+                    <span id="tenure_months_val" class="slider-val">12</span>
+                    <span class="slider-unit">mo</span>
+                  </div>
+                </div>
+                <div class="slider-track-labels"><span>1</span><span>36</span><span>72</span></div>
+              </div>
+
+              <div class="form-group">
+                <label for="senior_citizen">Senior Citizen</label>
+                <div class="toggle-row">
+                  <label class="toggle"><input type="checkbox" id="senior_citizen" /><span></span></label>
+                  <span class="toggle-label" id="senior_citizen_lbl">No</span>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="partner">Has Partner</label>
+                <div class="toggle-row">
+                  <label class="toggle"><input type="checkbox" id="partner" checked /><span></span></label>
+                  <span class="toggle-label" id="partner_lbl">Yes</span>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="dependents">Has Dependents</label>
+                <div class="toggle-row">
+                  <label class="toggle"><input type="checkbox" id="dependents" /><span></span></label>
+                  <span class="toggle-label" id="dependents_lbl">No</span>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+
+        <!-- Section: Services -->
+        <div class="form-section">
+          <div class="section-header" onclick="toggleSection(this)">
+            <div class="section-title">
+              <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><rect x="1" y="1" width="4.5" height="4.5" rx="1" stroke="currentColor" stroke-width="1.3"/><rect x="7.5" y="1" width="4.5" height="4.5" rx="1" stroke="currentColor" stroke-width="1.3"/><rect x="1" y="7.5" width="4.5" height="4.5" rx="1" stroke="currentColor" stroke-width="1.3"/><rect x="7.5" y="7.5" width="4.5" height="4.5" rx="1" stroke="currentColor" stroke-width="1.3"/></svg>
+              Services
+            </div>
+            <svg class="chevron" width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M3 5l3 3 3-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          </div>
+          <div class="section-body">
+            <div class="form-grid">
+
+              <div class="form-group span-2">
+                <label for="internet_service">Internet Service</label>
+                <select id="internet_service">
+                  <option value="Fiber optic" selected>Fiber optic</option>
+                  <option value="DSL">DSL</option>
+                  <option value="None">None</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label for="phone_service">Phone Service</label>
+                <div class="toggle-row">
+                  <label class="toggle"><input type="checkbox" id="phone_service" checked /><span></span></label>
+                  <span class="toggle-label" id="phone_service_lbl">Yes</span>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="multiple_lines">Multiple Lines</label>
+                <div class="toggle-row">
+                  <label class="toggle"><input type="checkbox" id="multiple_lines" /><span></span></label>
+                  <span class="toggle-label" id="multiple_lines_lbl">No</span>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="online_security">Online Security</label>
+                <div class="toggle-row">
+                  <label class="toggle"><input type="checkbox" id="online_security" /><span></span></label>
+                  <span class="toggle-label" id="online_security_lbl">No</span>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="online_backup">Online Backup</label>
+                <div class="toggle-row">
+                  <label class="toggle"><input type="checkbox" id="online_backup" /><span></span></label>
+                  <span class="toggle-label" id="online_backup_lbl">No</span>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="device_protection">Device Protection</label>
+                <div class="toggle-row">
+                  <label class="toggle"><input type="checkbox" id="device_protection" /><span></span></label>
+                  <span class="toggle-label" id="device_protection_lbl">No</span>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="tech_support">Tech Support</label>
+                <div class="toggle-row">
+                  <label class="toggle"><input type="checkbox" id="tech_support" /><span></span></label>
+                  <span class="toggle-label" id="tech_support_lbl">No</span>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="streaming_tv">Streaming TV</label>
+                <div class="toggle-row">
+                  <label class="toggle"><input type="checkbox" id="streaming_tv" /><span></span></label>
+                  <span class="toggle-label" id="streaming_tv_lbl">No</span>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="streaming_movies">Streaming Movies</label>
+                <div class="toggle-row">
+                  <label class="toggle"><input type="checkbox" id="streaming_movies" /><span></span></label>
+                  <span class="toggle-label" id="streaming_movies_lbl">No</span>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+
+        <!-- Section: Billing -->
+        <div class="form-section">
+          <div class="section-header" onclick="toggleSection(this)">
+            <div class="section-title">
+              <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><rect x="1" y="3" width="11" height="7.5" rx="1.5" stroke="currentColor" stroke-width="1.3"/><path d="M4 6.5h5M4 8.5h3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+              Billing &amp; Contract
+            </div>
+            <svg class="chevron" width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M3 5l3 3 3-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          </div>
+          <div class="section-body">
+            <div class="form-grid">
+
+              <div class="form-group">
+                <label for="contract">Contract Type</label>
+                <select id="contract">
+                  <option value="Month-to-month" selected>Month-to-month</option>
+                  <option value="One year">One year</option>
+                  <option value="Two year">Two year</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label for="payment_method">Payment Method</label>
+                <select id="payment_method">
+                  <option value="Electronic check" selected>Electronic check</option>
+                  <option value="Mailed check">Mailed check</option>
+                  <option value="Bank transfer (automatic)">Bank transfer (auto)</option>
+                  <option value="Credit card (automatic)">Credit card (auto)</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label for="monthly_charges">Monthly Charges <span class="label-hint">avg $65</span></label>
+                <div class="input-wrap">
+                  <span class="input-prefix">$</span>
+                  <input type="number" id="monthly_charges" value="65.50" step="0.5" min="18" max="120" />
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="total_charges">Total Charges <span class="label-hint">lifetime spend</span></label>
+                <div class="input-wrap">
+                  <span class="input-prefix">$</span>
+                  <input type="number" id="total_charges" value="786.00" step="1" min="0" />
+                </div>
+              </div>
+
+              <div class="form-group span-2">
+                <label for="paperless_billing">Paperless Billing</label>
+                <div class="toggle-row">
+                  <label class="toggle"><input type="checkbox" id="paperless_billing" checked /><span></span></label>
+                  <span class="toggle-label" id="paperless_billing_lbl">Yes</span>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+
+        <button class="predict-btn" id="predict-btn" onclick="runPredict()">
+          <span class="btn-text">Analyse Customer</span>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+
+      </div>
+
+      <!-- Result card -->
+      <div class="card result-card" id="result-card">
+
+        <div class="result-empty" id="result-empty">
+          <div class="empty-illustration">
+            <svg width="56" height="56" viewBox="0 0 56 56" fill="none">
+              <circle cx="28" cy="28" r="27" stroke="var(--border2)" stroke-width="1.5"/>
+              <circle cx="28" cy="20" r="8" stroke="var(--text-mute)" stroke-width="1.5"/>
+              <path d="M10 46c0-9.9 8.1-18 18-18s18 8.1 18 18" stroke="var(--text-mute)" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <p class="empty-msg">Fill in the form and click <strong>Analyse Customer</strong></p>
+          <p class="empty-hint">Or try the <button class="inline-demo-btn" onclick="loadDemo()">Demo profile</button> to see a high-risk example</p>
+        </div>
+
+        <div id="result-content" style="display:none">
+          <div class="result-top">
+            <div class="gauge-wrap">
+              <svg class="gauge" viewBox="0 0 200 120" aria-hidden="true">
+                <path class="gauge-bg"   d="M 20 100 A 80 80 0 0 1 180 100" stroke-width="14" fill="none"/>
+                <path class="gauge-fill" id="gauge-fill" d="M 20 100 A 80 80 0 0 1 180 100"
+                      stroke-width="14" fill="none" stroke-dasharray="251" stroke-dashoffset="251"/>
+                <text id="gauge-pct"   x="100" y="86" text-anchor="middle" class="gauge-pct">—</text>
+                <text id="gauge-label" x="100" y="104" text-anchor="middle" class="gauge-label">Churn Probability</text>
+              </svg>
+            </div>
+            <div class="result-meta">
+              <div class="risk-badge-wrap">
+                <div class="risk-badge" id="risk-badge">—</div>
+              </div>
+              <div class="prob-context" id="prob-context"></div>
+            </div>
+          </div>
+
+          <div class="shap-section">
+            <div class="shap-title">
+              Key Factors
+              <span class="shap-hint">— what's driving this score</span>
+            </div>
+            <div id="shap-bars"></div>
+          </div>
+
+          <div class="action-box" id="action-box"></div>
+        </div>
+
+        <div id="result-loading" style="display:none" class="loading-wrap">
+          <div class="spinner"></div>
+          <p>Running model…</p>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ── VIEW: Batch CSV ── -->
+  <section id="view-batch" class="view">
+    <div class="card batch-card">
+      <div class="section-title-bar">
+        <div>
+          <div class="card-title">Batch Churn Analysis</div>
+          <p class="card-desc">Upload a CSV with customer data. Every row is scored and risk-tiered instantly.</p>
+        </div>
+      </div>
+
+      <div class="drop-zone" id="drop-zone">
+        <div class="drop-inner">
+          <svg class="drop-icon-svg" width="40" height="40" viewBox="0 0 40 40" fill="none">
+            <rect x="4" y="8" width="32" height="26" rx="3" stroke="var(--text-mute)" stroke-width="1.5"/>
+            <path d="M14 20h12M14 26h8" stroke="var(--text-mute)" stroke-width="1.5" stroke-linecap="round"/>
+            <path d="M20 8V2M17 5l3-3 3 3" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <p class="drop-msg">Drag &amp; drop your CSV, or <label for="csv-input" class="file-link">browse files</label></p>
+          <p class="drop-hint">Required columns match the single-customer form fields</p>
+          <input type="file" id="csv-input" accept=".csv" style="display:none" onchange="handleCsvUpload(event)" />
+        </div>
+      </div>
+
+      <div id="batch-loading" style="display:none" class="loading-wrap">
+        <div class="spinner"></div><p>Scoring customers…</p>
+      </div>
+
+      <div id="batch-results" style="display:none">
+        <div class="stats-row" id="batch-stats"></div>
+        <!-- Donut chart -->
+        <div class="donut-row">
+          <div class="donut-wrap">
+            <svg id="donut-svg" width="120" height="120" viewBox="0 0 120 120"></svg>
+            <div class="donut-legend" id="donut-legend"></div>
+          </div>
+          <div class="donut-title">Risk Distribution</div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table" id="batch-table">
+            <thead></thead><tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── VIEW: Model Insights ── -->
+  <section id="view-insights" class="view">
+    <div class="insights-layout">
+
+      <div class="card insights-perf-card">
+        <div class="card-title">Model Performance</div>
+        <p class="card-desc">Evaluated on a held-out 20% test split of real IBM Telco data.</p>
+        <div id="insights-loading" class="loading-wrap">
+          <div class="spinner"></div><p>Loading…</p>
+        </div>
+        <div id="insights-perf" style="display:none">
+          <div class="perf-grid" id="perf-grid"></div>
+          <div class="cm-section" id="cm-section" style="display:none">
+            <div class="cm-title">Confusion Matrix</div>
+            <div class="cm-grid" id="cm-grid"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card insights-imp-card">
+        <div class="card-title">Feature Importance</div>
+        <p class="card-desc">Mean absolute SHAP value — how much each factor moves the churn score.</p>
+        <div id="importance-chart"></div>
+      </div>
+
+    </div>
+  </section>
+
+</main>
+
+<script src="/static/js/app.js"></script>
+</body>
+</html>
